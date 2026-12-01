@@ -1700,6 +1700,14 @@ function evaluateStatelessClosedSeries(closedCandles, cfg, tf, nowSec, warmState
     if (!matched) return null;
 
     // 3. Cek Cooldown mundur secara Stateless di deret closedCandles (tahan cold-start container baru!)
+    //    Tetap izinkan bypass bila sinyal baru mencetak ekstrem harga ≥ 1.5% lebih jauh (identik dgn climaxRadar.js!)
+    const isNewExtremeBypass = (newSig, oldRefPrice) => {
+        if (!(oldRefPrice > 0)) return false;
+        if (newSig.side === 'SHORT' && newSig.invalidationPrice >= oldRefPrice * 1.015) return true;
+        if (newSig.side === 'LONG' && newSig.invalidationPrice <= oldRefPrice * 0.985) return true;
+        return false;
+    };
+
     const cooldownBars = Math.max(1, Math.round(((cfg.cooldownMinutes || 15) * 60) / tfSec));
     const checkFrom = Math.max(35, M - cooldownBars);
     for (let k = checkFrom; k < M; k++) {
@@ -1709,12 +1717,11 @@ function evaluateStatelessClosedSeries(closedCandles, cfg, tf, nowSec, warmState
         const pastCand = evaluateClimaxPole(sub, cfg, { tf });
         if (!pastCand || pastCand.side !== matched.side) continue;
         if (!pastCand.needsPlusOneConfirm) {
-            return null; // Sudah pernah bunyi dalam rentang cooldown!
-        }
-        if (k + 1 < M) {
+            if (!isNewExtremeBypass(matched, pastCand.invalidationPrice)) return null;
+        } else if (k + 1 < M) {
             const pastConf = checkPlusOneConfirmation(pastCand, closedCandles[k + 1]);
             if (pastConf && pastConf.side === matched.side) {
-                return null; // Sudah pernah terkonfirmasi dalam rentang cooldown!
+                if (!isNewExtremeBypass(matched, pastConf.invalidationPrice)) return null;
             }
         }
     }
@@ -1724,8 +1731,10 @@ function evaluateStatelessClosedSeries(closedCandles, cfg, tf, nowSec, warmState
         const sigKey = `${cfg._symbol || ''}_${tf}_${matched.side}_${matched.signalTime}`;
         if (warmState.sentIds && warmState.sentIds.has(sigKey)) return null;
         const cdKey = `${cfg._symbol || ''}_${tf}_${matched.side}`;
-        const prevSentSec = warmState.cooldownMap ? warmState.cooldownMap.get(cdKey) || 0 : 0;
-        if (nowSec - prevSentSec < (cfg.cooldownMinutes || 15) * 60) return null;
+        const prevEntry = warmState.cooldownMap ? warmState.cooldownMap.get(cdKey) : null;
+        if (prevEntry && nowSec - prevEntry.atSec < (cfg.cooldownMinutes || 15) * 60) {
+            if (!isNewExtremeBypass(matched, prevEntry.refExtreme)) return null;
+        }
     }
 
     return matched;
@@ -1964,7 +1973,11 @@ async function runCloudRadarScan(opts = {}) {
                         warm.sentIds.delete(first);
                     }
                 }
-                if (warm.cooldownMap) warm.cooldownMap.set(cdKey, nowSec);
+                if (warm.cooldownMap) {
+                    warm.cooldownMap.set(cdKey, { atSec: nowSec, refExtreme: fullSig.invalidationPrice });
+                }
+            } else {
+                throw new Error(`Telegram menolak: ${(tgData && tgData.description) || `HTTP ${tgRes.status}`}`);
             }
         }
 
