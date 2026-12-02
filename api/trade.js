@@ -1236,8 +1236,11 @@ function createTradeEngine(opts = {}) {
 
     const rawEntry = Number(body.entryPrice);
     const rawSl = Number(body.slPrice);
+    const hasSl = Number.isFinite(rawSl) && rawSl > 0;
     const rawQty = Number(body.quantity);
-    if (!Number.isFinite(rawSl) || rawSl <= 0) throw new Error('Harga Stop Loss (SL) tidak valid');
+    if (body.slPrice !== undefined && body.slPrice !== null && body.slPrice !== '' && Number(body.slPrice) !== 0 && !hasSl) {
+      throw new Error('Harga Stop Loss (SL) tidak valid');
+    }
     if (orderType === 'LIMIT' && (!Number.isFinite(rawEntry) || rawEntry <= 0)) {
       throw new Error('Harga Entry Limit tidak valid');
     }
@@ -1245,8 +1248,8 @@ function createTradeEngine(opts = {}) {
       throw new Error('Ukuran order (quantity) tidak mencukupi batas minimal koin ini');
     }
 
-    // Validasi logika arah Entry vs SL
-    if (orderType === 'LIMIT') {
+    // Validasi logika arah Entry vs SL (hanya bila SL disertakan)
+    if (hasSl && orderType === 'LIMIT') {
       if (direction === 'LONG' && !(rawSl < rawEntry)) {
         throw new Error('Untuk OPEN LONG, garis SL wajib berada di BAWAH garis Entry');
       }
@@ -1280,7 +1283,7 @@ function createTradeEngine(opts = {}) {
       throw new Error(`Ukuran koin (${qtyStr}) di bawah minimum Binance (${minQ} ${symbol.replace('USDT', '')})`);
     }
 
-    const slStr = roundToTick(rawSl, meta.tickSize);
+    const slStr = hasSl ? roundToTick(rawSl, meta.tickSize) : null;
     const entryStr = orderType === 'LIMIT' ? roundToTick(rawEntry, meta.tickSize) : null;
     const st = accountStates[m];
     const side = direction === 'LONG' ? 'BUY' : 'SELL';
@@ -1302,17 +1305,19 @@ function createTradeEngine(opts = {}) {
       });
 
       let slWarning = null;
-      try {
-        await placeConditionalCloseOrder({
-          mode: m,
-          symbol,
-          direction,
-          orderType: 'STOP_MARKET',
-          triggerPrice: slStr,
-          workingType: 'MARK_PRICE',
-        });
-      } catch (slErr) {
-        slWarning = `Posisi ${direction} terbuka, namun SL gagal dipasang otomatis: ${slErr.message}`;
+      if (hasSl) {
+        try {
+          await placeConditionalCloseOrder({
+            mode: m,
+            symbol,
+            direction,
+            orderType: 'STOP_MARKET',
+            triggerPrice: slStr,
+            workingType: 'MARK_PRICE',
+          });
+        } catch (slErr) {
+          slWarning = `Posisi ${direction} terbuka, namun SL gagal dipasang otomatis: ${slErr.message}`;
+        }
       }
 
       await syncAccountState(m);
@@ -1329,7 +1334,7 @@ function createTradeEngine(opts = {}) {
       };
     }
 
-    // Jalur LIMIT: pasang Limit Entry → jika langsung FILLED pasang SL seketika, jika NEW simpan SL Siaga
+    // Jalur LIMIT: pasang Limit Entry (tanpa SL, atau dgn SL bila disertakan)
     const clientOrderId = `atl_${Date.now().toString(36)}`;
     const limitOrder = await binanceRequest({
       mode: m,
@@ -1353,36 +1358,38 @@ function createTradeEngine(opts = {}) {
     let slAttachedImmediately = false;
     let slWarning = null;
 
-    if (status === 'FILLED' || execQty > 0) {
-      try {
-        await placeConditionalCloseOrder({
-          mode: m,
+    if (hasSl) {
+      if (status === 'FILLED' || execQty > 0) {
+        try {
+          await placeConditionalCloseOrder({
+            mode: m,
+            symbol,
+            direction,
+            orderType: 'STOP_MARKET',
+            triggerPrice: slStr,
+            workingType: 'MARK_PRICE',
+          });
+          slAttachedImmediately = true;
+        } catch (slErr) {
+          slWarning = `Limit langsung kejemput, tapi SL gagal dipasang: ${slErr.message}`;
+        }
+      } else {
+        // Simpan ke antrean SL Siaga
+        const pendingItem = {
+          id: `psl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
           symbol,
+          orderId: limitOrder.orderId,
+          clientOrderId: limitOrder.clientOrderId || clientOrderId,
           direction,
-          orderType: 'STOP_MARKET',
-          triggerPrice: slStr,
-          workingType: 'MARK_PRICE',
-        });
-        slAttachedImmediately = true;
-      } catch (slErr) {
-        slWarning = `Limit langsung kejemput, tapi SL gagal dipasang: ${slErr.message}`;
+          entryPrice: parseFloat(entryStr),
+          slPrice: parseFloat(slStr),
+          quantity: qtyNum,
+          createdAt: Date.now(),
+          firing: false,
+        };
+        pendingSls[m].push(pendingItem);
+        savePendingSls();
       }
-    } else {
-      // Simpan ke antrean SL Siaga
-      const pendingItem = {
-        id: `psl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-        symbol,
-        orderId: limitOrder.orderId,
-        clientOrderId: limitOrder.clientOrderId || clientOrderId,
-        direction,
-        entryPrice: parseFloat(entryStr),
-        slPrice: parseFloat(slStr),
-        quantity: qtyNum,
-        createdAt: Date.now(),
-        firing: false,
-      };
-      pendingSls[m].push(pendingItem);
-      savePendingSls();
     }
 
     await syncAccountState(m);
@@ -1396,7 +1403,7 @@ function createTradeEngine(opts = {}) {
       entryPrice: entryStr,
       quantity: qtyStr,
       slPrice: slStr,
-      slArmed: !slAttachedImmediately && !slWarning,
+      slArmed: hasSl ? (!slAttachedImmediately && !slWarning) : false,
       slAttachedImmediately,
       warning: slWarning,
     };
