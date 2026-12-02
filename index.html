@@ -21,8 +21,8 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
     <!-- Tanpa query ?v= — URL ber-query di-cache browser setahun immutable (lihat
        AGENTS.md); tanpa query Vite menyerve no-cache+ETag → CSS edit selalu segar. -->
-    <script type="module" crossorigin src="/assets/index-CiQTfx0f.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Csfzeta1.css">
+    <script type="module" crossorigin src="/assets/index-CCXIy4F-.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-S5RMC3gs.css">
   <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script></head>
   <body>
     <div class="app-container">
@@ -87,11 +87,11 @@
             <button type="button" class="tf-btn active" data-tf="15m">15</button>
             <button type="button" class="tf-btn tf-btn-extra" data-tf="30m">30</button>
             <button type="button" class="tf-btn" data-tf="1h">1H</button>
-            <button type="button" class="tf-btn tf-btn-extra" data-tf="4h">4H</button>
+            <button type="button" class="tf-btn" data-tf="4h">4H</button>
             <button type="button" class="tf-btn tf-btn-extra" data-tf="12h">12H</button>
-            <button type="button" class="tf-btn tf-btn-extra" data-tf="1d">1D</button>
+            <button type="button" class="tf-btn" data-tf="1d">1D</button>
             <button type="button" class="tf-btn tf-btn-extra" data-tf="1w">1W</button>
-            <button type="button" class="tf-more-btn" id="tf-more-btn" title="Timeframe lainnya (3m, 30m, 4H, 12H, 1D, 1W)" aria-label="Timeframe lainnya">▾</button>
+            <button type="button" class="tf-more-btn" id="tf-more-btn" title="Timeframe lainnya (3m, 30m, 12H, 1W)" aria-label="Timeframe lainnya">▾</button>
           </div>
         </div>
 
@@ -185,6 +185,30 @@
         <polyline points="4 6 9 11 14 6"/>
       </svg>
     </button>
+
+    <!-- Bar Shortcut Cepat Hide/Show Fitur & Indikator (independen & bisa di-minimize) -->
+    <div id="quick-vis-bar" class="quick-vis-bar" role="toolbar" aria-label="Shortcut hide dan show indikator">
+      <button type="button" id="quick-vis-toggle-btn" class="quick-vis-toggle-btn" title="Sembunyikan shortcut indikator" aria-label="Minimize atau buka shortcut indikator" aria-expanded="true">
+        <svg class="qv-eye" viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/>
+          <circle cx="9" cy="9" r="2.2"/>
+        </svg>
+        <svg class="qv-chev" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="8 2.5 4 6 8 9.5"/>
+        </svg>
+      </button>
+      <div id="quick-vis-list" class="quick-vis-list">
+        <button type="button" class="qv-btn" data-qv="vwap" title="Show/Hide VWAP (+ Bands)">VW</button>
+        <button type="button" class="qv-btn" data-qv="bb" title="Show/Hide Bollinger Bands">BB</button>
+        <button type="button" class="qv-btn" data-qv="super" title="Show/Hide Supertrend (SUPER)">SP</button>
+        <button type="button" class="qv-btn" data-qv="maema" title="Show/Hide Garis MA &amp; EMA">MA</button>
+        <button type="button" class="qv-btn" data-qv="atl" title="Show/Hide Auto Trendlines">TL</button>
+        <button type="button" class="qv-btn" data-qv="sd" title="Show/Hide Zona Supply &amp; Demand">SD</button>
+        <button type="button" class="qv-btn" data-qv="ob" title="Show/Hide Order Block">OB</button>
+        <button type="button" class="qv-btn" data-qv="r1d" title="Show/Hide Support &amp; Resistance 1D">1D</button>
+        <button type="button" class="qv-btn" data-qv="exh" title="Show/Hide Exhaustion &amp; Divergence">EX</button>
+      </div>
+    </div>
 
     <script>
       // Watchdog boot: poll tiap 2 detik (hanya menghitung waktu saat tab terlihat).
